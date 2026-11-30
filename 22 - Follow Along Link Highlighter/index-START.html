@@ -32,7 +32,10 @@
     const links = Array.from(document.querySelectorAll('a'));
     const featureStatus = document.querySelector('.feature-status');
     const supportsLinkGeometry = links.length > 0
-      && links.every(link => typeof link.getBoundingClientRect === 'function');
+      && links.every(link => typeof link.getBoundingClientRect === 'function')
+      && (typeof window.CSS !== 'object'
+        || typeof CSS.supports !== 'function'
+        || CSS.supports('transform', 'translate(0px, 0px)'));
 
     if (!supportsLinkGeometry) {
       featureStatus.hidden = false;

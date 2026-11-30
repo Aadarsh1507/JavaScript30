@@ -109,6 +109,8 @@ try {
   const supportedContext = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   try {
     const page = await openPage(supportedContext, server.baseUrl, supportedErrors);
+    assert.equal(await page.locator('.feature-status').isVisible(), false, 'fallback status should stay hidden when supported');
+
     const anchor = page.locator('.wrapper a').first();
     const targetRect = await anchor.boundingBox();
     await anchor.hover();
@@ -119,11 +121,30 @@ try {
       display: getComputedStyle(element).display
     }));
     assert.ok(targetRect, 'target link should have a rendered box');
-    assert.ok(Math.abs(actual.width - targetRect.width) < 0.01, 'highlight width should match the link');
-    assert.ok(Math.abs(actual.height - targetRect.height) < 0.01, 'highlight height should match the link');
+    assert.ok(Math.abs(actual.width - targetRect.width) < 0.01, 'highlight width should match the hovered link');
+    assert.ok(Math.abs(actual.height - targetRect.height) < 0.01, 'highlight height should match the hovered link');
     assert.match(actual.transform, /^translate\(/, 'highlight should use the measured page position');
     assert.equal(actual.display, 'block', 'highlight should render as a block');
-    results.actualSupported = actual;
+
+    const secondAnchor = page.locator('.wrapper a').nth(1);
+    const secondRect = await secondAnchor.boundingBox();
+    await secondAnchor.focus();
+    const actualAfterFocus = await page.locator('.highlight').evaluate(element => ({
+      width: Number.parseFloat(element.style.width),
+      height: Number.parseFloat(element.style.height),
+      transform: element.style.transform
+    }));
+    assert.ok(secondRect, 'second link should have a rendered box');
+    assert.ok(Math.abs(actualAfterFocus.width - secondRect.width) < 0.01, 'highlight width should match focused link');
+    assert.ok(Math.abs(actualAfterFocus.height - secondRect.height) < 0.01, 'highlight height should match focused link');
+    assert.notEqual(actualAfterFocus.transform, actual.transform, 'highlight should move when another link receives focus');
+
+    await mkdir(evidenceDir, { recursive: true });
+    await page.screenshot({ path: resolve(evidenceDir, 'supported.png') });
+    results.actualSupported = {
+      ...actual,
+      focusedSecondLink: actualAfterFocus
+    };
   } finally {
     await supportedContext.close();
   }
@@ -139,21 +160,29 @@ try {
       });
     });
     const page = await openPage(unsupportedContext, server.baseUrl, unsupportedErrors);
+    await page.locator('.wrapper a').first().focus();
     const unsupportedState = await page.evaluate(() => ({
       hidden: document.querySelector('.feature-status').hidden,
       fallbackText: document.querySelector('.feature-status').textContent,
       highlightCount: document.querySelectorAll('.highlight').length,
-      linkCount: document.querySelectorAll('.wrapper a').length
+      linkCount: document.querySelectorAll('.wrapper a').length,
+      focusedText: document.activeElement?.textContent || ''
     }));
     const fallbackText = unsupportedState.fallbackText;
-    assert.equal(unsupportedState.hidden, false, 'fallback status should be visible');
+    assert.equal(await page.locator('.feature-status').isVisible(), true, 'fallback status should be visible');
+    assert.equal(unsupportedState.hidden, false, 'fallback status should not be hidden');
     assert.match(fallbackText, /does not support link highlighting/i);
     assert.equal(unsupportedState.highlightCount, 0, 'unsupported path should not create a fake highlight');
     assert.ok(unsupportedState.linkCount > 0, 'content links should remain in the document');
+    assert.equal(unsupportedState.focusedText, 'consectetur', 'links should stay keyboard-focusable when unsupported');
+
+    await mkdir(evidenceDir, { recursive: true });
+    await page.screenshot({ path: resolve(evidenceDir, 'unsupported.png') });
     results.actualUnsupported = {
       fallbackText,
       highlightCount: unsupportedState.highlightCount,
-      linkCount: unsupportedState.linkCount
+      linkCount: unsupportedState.linkCount,
+      focusedText: unsupportedState.focusedText
     };
   } finally {
     await unsupportedContext.close();
