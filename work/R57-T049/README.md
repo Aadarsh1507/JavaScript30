@@ -9,7 +9,7 @@ The assigned 15 - LocalStorage/index-START.html page is static: it has no runnin
 From the repository root, install Playwright and Chromium, then run:
 
 ~~~sh
-npm install --no-save --package-lock=false playwright@1.62.1
+npm ci
 npx playwright install chromium
 node tests/course/r57-t049.mjs
 ~~~
